@@ -20,7 +20,9 @@ Sistema mecatrónico que mide, sin contacto, las dimensiones de una probeta de m
 | linux/segmentacion | Prueba en vivo del modelo U-Net |
 | linux/medicion_dimensional | Medición del ancho y el alto de la cara de la probeta |
 | linux/calculo_densidad | Medición con las dos cámaras, volumen y densidad |
-| linux/registro, linux/interfaz_web | En desarrollo |
+| linux/estacion_completa | Programa final: flujo automático con balanza, luces y las dos cámaras |
+| linux/interfaz_web | Tablero web de supervisión, con roles de visitante y operador |
+| linux/registro | Registro de las mediciones y de los eventos |
 | entrenamiento | Cuaderno de Colab que entrena la U-Net y programas para crear el dataset |
 | bridge | App del UNO Q en Python: servidor web, balanza y luces por el Bridge |
 | stm32 | Sketch del microcontrolador: balanza HX711 e iluminación PCA9685 |
@@ -50,6 +52,8 @@ Copie también a la carpeta trabajo el modelo unet_balsa.onnx. Luego, dentro de 
 1. python calibrar_stream.py : calibra cada cámara y guarda un archivo .npz. La primera vez se crea config.json, donde se escribe la IP de cada celular.
 2. python ajustar_escala_modelo.py : ajusta la escala de cada cámara con una probeta de medidas conocidas.
 3. python medir_dos_camaras_modelo.py : mide con las dos cámaras, calcula el volumen y la densidad y guarda un CSV.
+4. python estacion_completa.py : flujo automático. Espera la probeta en la balanza, busca la luz de cada cámara, mide y guarda el CSV. Antes, escribir la IP del UNO Q en la variable ESTACION.
+5. python estacion_web.py : lo mismo y además el tablero web en http://localhost:8080. Crear la carpeta trabajo\web y copiar allí linux\interfaz_web\web\index.html. Al arrancar imprime la clave de operador, que se guarda en clave_operador.txt.
 
 ## Ejecución del lado del UNO Q
 
@@ -59,9 +63,9 @@ Copie también a la carpeta trabajo el modelo unet_balsa.onnx. Luego, dentro de 
 
 ## Estado actual
 
-Hecho: calibración de las dos cámaras, segmentación con U-Net, medición dimensional con dos cámaras, balanza calibrada con la probeta de referencia, control de la iluminación por cámara y comunicación de la masa por WiFi.
+Hecho: calibración de las dos cámaras, segmentación con U-Net, medición dimensional con dos cámaras, balanza calibrada con la probeta de referencia, control de la iluminación por cámara comunicación de la masa por WiFi, flujo automático completo (estacion_completa.py) con búsqueda de luz por cámara y reconexión, y tablero web de supervisión (estacion_web.py).
 
-Pendiente: unir cámaras, luces y masa en un solo flujo automático, registro de las mediciones, interfaz web y validación con varias probetas.
+Pendiente: guardar la imagen de cada medición, validar con varias probetas y revisar la calibración de la balanza cuando se mueve el montaje.
 
 ## Autores
 

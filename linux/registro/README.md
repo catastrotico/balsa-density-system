@@ -1,1 +1,1 @@
-En desarrollo. Guardará, para cada medición, la imagen, las dimensiones, la masa, el volumen, la densidad, la fecha y el estado. Por ahora los programas de medición guardan un archivo CSV.
+Por ahora los programas guardan las mediciones en un archivo CSV (pruebas_medicion/mediciones_dual_modelo.csv) y el tablero web guarda una bitácora de eventos y alarmas en pruebas_medicion/bitacora_eventos.csv, con fecha y hora en formato ISO 8601. Falta guardar la imagen de cada medición.

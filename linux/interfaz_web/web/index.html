@@ -1,0 +1,1175 @@
+<!DOCTYPE html>
+<html lang="es" data-tema="claro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estación de densidad aparente · Madera balsa</title>
+<style>
+/* =====================================================================
+   Tablero de supervisión — estación de densidad aparente de madera balsa
+   Principios aplicados: ISA-101 (gris neutro, color solo para lo anormal,
+   jerarquía de pantallas), ANSI/ISA-18.2 / IEC 62682 (estados y prioridades
+   de alarma), ISA-5.1 (etiquetas), ISO 8601 (marcas de tiempo).
+   ===================================================================== */
+:root{
+  --bg:#d3d7db; --panel:#e8eaec; --panel2:#dcdfe2; --cab:#c3c8cd;
+  --borde:#a7aeb5; --borde2:#c0c5ca;
+  --texto:#161a1e; --texto2:#454d54; --texto3:#667078;
+  --equipo:#6f777e; --equipo2:#bcc2c7; --pista:#c9cdd1; --relleno:#4d565e;
+  --foco:#0b5cad; --sel:#2d3a45; --sel-t:#ffffff;
+  --p4:#b0007a; --p4b:#efc2e1;
+  --p3:#c5151b; --p3b:#f4c3c1;
+  --p2:#d4600a; --p2b:#f8d7b6;
+  --p1:#9b7600; --p1b:#f3e4a0;
+  --p0:#1c5cb0; --p0b:#c6daf1;
+  --sombra:0 1px 2px rgba(0,0,0,.12);
+}
+[data-tema="oscuro"]{
+  --bg:#171a1e; --panel:#23282d; --panel2:#2c3238; --cab:#2a3036;
+  --borde:#454d55; --borde2:#363d44;
+  --texto:#e8ebee; --texto2:#b4bbc2; --texto3:#8a939b;
+  --equipo:#8d959c; --equipo2:#4a525a; --pista:#394048; --relleno:#aeb6bd;
+  --foco:#6db2ff; --sel:#e3e7ea; --sel-t:#14181c;
+  --p4:#ff62cf; --p4b:#4a1a3d;
+  --p3:#ff5f64; --p3b:#4d2022;
+  --p2:#ff9a40; --p2b:#4b3018;
+  --p1:#f2c52e; --p1b:#463b12;
+  --p0:#66a8ff; --p0b:#1b3350;
+  --sombra:none;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--texto);font:14px/1.4 "Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+  display:flex;flex-direction:column;min-height:100vh;-webkit-font-smoothing:antialiased}
+.mono,.tag{font-family:ui-monospace,"Cascadia Mono",Consolas,"SF Mono",Menlo,monospace}
+.num{font-variant-numeric:tabular-nums}
+:focus-visible{outline:3px solid var(--foco);outline-offset:2px;border-radius:3px}
+.saltar{position:absolute;left:-999px;top:0;background:var(--sel);color:var(--sel-t);padding:8px 12px;z-index:50}
+.saltar:focus{left:8px;top:8px}
+button{font:inherit;color:inherit}
+
+/* ---------- cabecera (nivel 0: siempre visible) ---------- */
+#cabecera{flex:none;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;
+  background:var(--cab);border-bottom:1px solid var(--borde);padding:8px 16px;position:sticky;top:0;z-index:20}
+.marca{display:flex;align-items:center;gap:10px;min-width:0}
+.marca svg{flex:none}
+.marca h1{margin:0;font-size:15px;font-weight:650;letter-spacing:.1px;white-space:nowrap}
+.marca small{display:block;color:var(--texto2);font-size:12px;white-space:nowrap}
+.cab-der{display:flex;align-items:center;gap:10px;justify-content:flex-end}
+.reloj{text-align:right;line-height:1.2}
+.reloj b{display:block;font-size:15px;font-weight:600}
+.reloj span{font-size:11.5px;color:var(--texto2)}
+.btn-i{border:1px solid var(--borde);background:var(--panel);border-radius:4px;height:32px;min-width:32px;padding:0 9px;cursor:pointer;
+  display:inline-flex;align-items:center;gap:6px;font-size:12.5px}
+.btn-i:hover{background:var(--panel2)}
+.btn-i[aria-pressed="true"]{background:var(--sel);color:var(--sel-t);border-color:var(--sel)}
+.chip-com{display:inline-flex;align-items:center;gap:6px;font-size:12px;border:1px solid var(--borde);border-radius:4px;height:32px;padding:0 9px;background:var(--panel)}
+.chip-com i{width:9px;height:9px;border-radius:50%;background:var(--equipo);display:inline-block}
+.chip-com.mala{background:var(--p2b);border-color:var(--p2);font-weight:600}
+.chip-com.mala i{background:var(--p2)}
+
+/* ---------- banner de alarmas ---------- */
+.banner{display:flex;align-items:center;gap:10px;min-width:0;height:44px;border:1px solid var(--borde);background:var(--panel);
+  border-radius:4px;padding:0 10px;text-align:left;cursor:pointer;width:100%}
+.banner .txt{min-width:0;flex:1;display:flex;flex-direction:column;line-height:1.2}
+.banner .txt b{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.banner .txt small{font-size:11.5px;color:var(--texto2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.banner .mas{font-size:12px;color:var(--texto2);white-space:nowrap}
+.banner .ack{border:1px solid currentColor;border-radius:3px;padding:4px 10px;font-size:12.5px;font-weight:600;background:transparent;cursor:pointer;white-space:nowrap}
+.banner[data-p="4"]{background:var(--p4b);border-color:var(--p4)}
+.banner[data-p="3"]{background:var(--p3b);border-color:var(--p3)}
+.banner[data-p="2"]{background:var(--p2b);border-color:var(--p2)}
+.banner[data-p="1"]{background:var(--p1b);border-color:var(--p1)}
+.banner[data-p="0"]{background:var(--p0b);border-color:var(--p0)}
+.banner[data-ack="0"] .ico{animation:parpadeo 1s steps(2,jump-none) infinite}
+@keyframes parpadeo{0%{opacity:1}50%{opacity:.15}100%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.banner[data-ack="0"] .ico,.parp{animation:none!important}}
+
+/* ---------- navegación (nivel 1) ---------- */
+#nav{flex:none;display:flex;gap:2px;background:var(--panel2);border-bottom:1px solid var(--borde);padding:0 12px;overflow-x:auto}
+#nav button{border:0;background:transparent;padding:10px 16px;cursor:pointer;font-weight:550;color:var(--texto2);
+  border-bottom:3px solid transparent;white-space:nowrap;display:flex;align-items:center;gap:8px}
+#nav button:hover{color:var(--texto);background:var(--panel)}
+#nav button[aria-selected="true"]{color:var(--texto);border-bottom-color:var(--sel);background:var(--panel)}
+#nav .tecla{font-size:11px;color:var(--texto3);border:1px solid var(--borde2);border-radius:3px;padding:0 4px}
+#nav .cuenta{min-width:20px;height:20px;border-radius:10px;font-size:11.5px;font-weight:700;display:none;align-items:center;justify-content:center;padding:0 6px;background:var(--sel);color:var(--sel-t)}
+#nav .cuenta[data-p="4"]{background:var(--p4);color:#fff}
+#nav .cuenta[data-p="3"]{background:var(--p3);color:#fff}
+#nav .cuenta[data-p="2"]{background:var(--p2);color:#111}
+#nav .cuenta[data-p="1"]{background:var(--p1);color:#111}
+#nav .cuenta[data-p="0"]{background:var(--p0);color:#fff}
+
+#aviso-com{flex:none;display:none;background:var(--p2b);border-bottom:2px solid var(--p2);padding:7px 16px;font-size:13px;font-weight:600}
+body.sin-datos #aviso-com{display:block}
+body.sin-datos main{filter:grayscale(1) opacity(.55)}
+
+main{flex:1;padding:14px 16px 18px;max-width:1680px;width:100%;margin:0 auto}
+.pantalla{display:none}
+.pantalla.activa{display:block}
+.titulo-pantalla{display:flex;align-items:baseline;gap:12px;margin:0 0 12px}
+.titulo-pantalla h2{margin:0;font-size:17px;font-weight:650}
+.titulo-pantalla span{color:var(--texto2);font-size:12.5px}
+
+/* ---------- paneles ---------- */
+.panel{background:var(--panel);border:1px solid var(--borde);border-radius:4px;box-shadow:var(--sombra);min-width:0}
+.panel>h3,.cab-panel{margin:0;padding:7px 12px;font-size:12.5px;font-weight:650;letter-spacing:.3px;text-transform:uppercase;color:var(--texto2);
+  border-bottom:1px solid var(--borde2);background:var(--panel2);display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;border-radius:4px 4px 0 0}
+.cab-panel .der,.panel>h3 .der{flex-wrap:wrap;max-width:100%;margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500}
+.cuerpo{padding:12px}
+.tag{font-size:12px;font-weight:600;color:var(--texto2);background:var(--panel);border:1px solid var(--borde);border-radius:3px;padding:1px 6px;text-transform:none;letter-spacing:0}
+.rejilla{display:grid;gap:14px}
+.g-resumen{grid-template-columns:minmax(0,1fr) 380px}
+.g-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g-res{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+.apilar{display:grid;gap:14px;align-content:start}
+.pv{font-size:34px;font-weight:600;line-height:1.05;font-variant-numeric:tabular-nums}
+.pv small{font-size:15px;font-weight:500;color:var(--texto2);margin-left:4px}
+.et{font-size:11.5px;color:var(--texto2);text-transform:uppercase;letter-spacing:.3px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;margin:0}
+.kv dt{color:var(--texto2)}
+.kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;font-weight:550}
+.kv.izq dd{text-align:left}
+.nota{color:var(--texto2);font-size:12.5px}
+
+/* indicador analógico (ISA-101: rango + valor) */
+.anal{position:relative;height:14px;background:var(--pista);border:1px solid var(--borde);border-radius:2px;margin-top:8px}
+.anal .zona{position:absolute;top:0;bottom:0;background:var(--equipo2);opacity:.9}
+.anal .relleno{position:absolute;left:0;top:0;bottom:0;background:var(--relleno)}
+.anal .marca-v{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1.5px;background:var(--texto)}
+.anal-esc{display:flex;justify-content:space-between;font-size:11px;color:var(--texto3);margin-top:2px;font-variant-numeric:tabular-nums}
+
+/* estado de calidad de dato */
+.mala{color:var(--texto3);font-style:italic}
+.q{display:inline-block;font-size:11px;font-weight:700;border:1px solid var(--p2);color:var(--texto);background:var(--p2b);border-radius:3px;padding:0 5px;margin-left:8px;vertical-align:middle;letter-spacing:.2px}
+
+/* chip de modo */
+.modo{font-size:11.5px;font-weight:700;border:1px solid var(--borde);border-radius:3px;padding:1px 7px;background:var(--panel);color:var(--texto)}
+.modo[data-m="AUTO"]{background:var(--sel);color:var(--sel-t);border-color:var(--sel)}
+.estado-txt{font-size:12px;font-weight:600;border:1px solid var(--borde);border-radius:3px;padding:1px 7px;background:var(--panel);text-transform:none;letter-spacing:0}
+.estado-txt.anormal{background:var(--p2b);border-color:var(--p2);color:var(--texto)}
+
+/* secuencia de proceso */
+.pasos{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.pasos li{display:grid;grid-template-columns:24px 1fr auto;gap:8px;align-items:center;padding:6px 0;color:var(--texto3);position:relative}
+.pasos li::before{content:"";position:absolute;left:11px;top:-6px;bottom:50%;width:2px;background:var(--borde2)}
+.pasos li:first-child::before{display:none}
+.pasos .pt{width:18px;height:18px;border-radius:50%;border:2px solid var(--borde);background:var(--panel);justify-self:center;position:relative;z-index:1;font-size:10px;line-height:14px;text-align:center;font-weight:700}
+.pasos li.hecho{color:var(--texto2)}
+.pasos li.hecho .pt{background:var(--equipo2);border-color:var(--equipo)}
+.pasos li.actual{color:var(--texto);font-weight:650}
+.pasos li.actual .pt{background:var(--sel);border-color:var(--sel);color:var(--sel-t)}
+.pasos .t{font-size:12px;font-weight:500;color:var(--texto2);font-variant-numeric:tabular-nums}
+
+/* miniaturas / video */
+.visor{position:relative;background:#101316;aspect-ratio:16/9;overflow:hidden;border-radius:0 0 3px 3px}
+.visor img{width:100%;height:100%;object-fit:contain;display:block;color:transparent;font-size:0}
+.visor .sinsenal{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#cfd4d8;font-weight:600;background:#101316;letter-spacing:.4px}
+.visor.off .sinsenal{display:flex}
+.minis{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.mini{cursor:pointer}
+body.visitante .mini{cursor:default}
+.mini .cab-panel{padding:5px 10px}
+
+/* mimético (diagrama) */
+.mimico{width:100%;height:auto;display:block}
+.mimico text{font-family:inherit;fill:var(--texto)}
+.mimico .t2{fill:var(--texto2)}
+.mimico .linea{stroke:var(--equipo);stroke-width:1.5;fill:none}
+.mimico .visual{stroke:var(--equipo);stroke-width:1.2;stroke-dasharray:6 5;fill:none}
+.mimico .luzl{stroke:var(--equipo);stroke-width:1;stroke-dasharray:1.5 4;fill:none}
+.mimico .eq{fill:var(--panel2);stroke:var(--equipo);stroke-width:2}
+.mimico .pista{fill:var(--pista);stroke:var(--equipo);stroke-width:1}
+
+/* faceplate */
+.fp-cab{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.fp-val{display:flex;align-items:baseline;gap:10px;margin:8px 0 2px}
+.deslizador{width:100%;margin:14px 0 4px;accent-color:var(--sel);height:26px}
+.deslizador:disabled{opacity:.45}
+.rap{display:flex;gap:6px;flex-wrap:wrap}
+.rap button,.btn{border:1px solid var(--borde);background:var(--panel);border-radius:4px;padding:6px 12px;cursor:pointer;font-weight:550;min-height:34px}
+.rap button:hover:not(:disabled),.btn:hover:not(:disabled){background:var(--panel2)}
+.rap button:disabled,.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.pri{background:var(--sel);color:var(--sel-t);border-color:var(--sel)}
+.barra-guardia{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px;margin-bottom:14px}
+.guardia-txt{font-weight:600}
+.razon{margin-top:10px;font-size:12.5px;color:var(--texto2);min-height:18px}
+
+/* datos de cámara */
+.datos-cam{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px 12px;border-top:1px solid var(--borde2)}
+.datos-cam div b{display:block;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
+
+/* tablas */
+.tabla-c{overflow:auto;max-height:420px}
+table{border-collapse:collapse;width:100%}
+th,td{padding:6px 10px;text-align:left;border-bottom:1px solid var(--borde2);white-space:nowrap}
+th{position:sticky;top:0;background:var(--panel2);font-size:12px;font-weight:650;color:var(--texto2);z-index:1}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tbody tr:hover{background:var(--panel2)}
+tr.revisar td{background:var(--p2b)}
+.vacio{padding:22px;text-align:center;color:var(--texto2)}
+
+/* alarmas */
+.resumen-prio{display:flex;gap:8px;flex-wrap:wrap}
+.cp{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--borde);background:var(--panel);border-radius:4px;padding:5px 10px;font-weight:600}
+.cp b{font-variant-numeric:tabular-nums}
+.seg{display:inline-flex;border:1px solid var(--borde);border-radius:4px;overflow:hidden}
+.seg button{border:0;background:var(--panel);padding:6px 12px;cursor:pointer;border-right:1px solid var(--borde)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--sel);color:var(--sel-t)}
+.fila-al td{vertical-align:middle}
+.fila-al[data-e="activa_sin_reconocer"][data-p="4"] td{background:var(--p4b)}
+.fila-al[data-e="activa_sin_reconocer"][data-p="3"] td{background:var(--p3b)}
+.fila-al[data-e="activa_sin_reconocer"][data-p="2"] td{background:var(--p2b)}
+.fila-al[data-e="activa_sin_reconocer"][data-p="1"] td{background:var(--p1b)}
+.fila-al[data-e="activa_sin_reconocer"][data-p="0"] td{background:var(--p0b)}
+.fila-al[data-e="activa_sin_reconocer"] td:first-child{font-weight:700}
+.fila-al[data-e="normal"] td{color:var(--texto3)}
+.fila-al{cursor:pointer}
+.det-al td{background:var(--panel);white-space:normal;border-bottom:2px solid var(--borde)}
+.det-al dl{display:grid;grid-template-columns:130px 1fr;gap:4px 12px;margin:0}
+.det-al dt{color:var(--texto2);font-weight:600}
+.det-al dd{margin:0}
+.est{display:inline-flex;align-items:center;gap:7px}
+.ico{display:inline-flex}
+.filtros{display:flex;gap:6px;flex-wrap:wrap}
+.cat{font-size:11.5px;font-weight:650;border:1px solid var(--borde);border-radius:3px;padding:0 6px;background:var(--panel)}
+.cat[data-c="Alarma"]{background:var(--sel);color:var(--sel-t);border-color:var(--sel)}
+.cat[data-c="Operador"]{background:var(--panel2);border-color:var(--equipo);}
+
+/* leyendas */
+.leyenda{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.leyenda ul{list-style:none;margin:0;padding:0;display:grid;gap:7px}
+.leyenda li{display:flex;align-items:center;gap:9px}
+.normas{margin:0;padding-left:18px;display:grid;gap:5px}
+
+/* gráficas */
+.graf{position:relative;width:100%}
+.graf svg{display:block;width:100%;height:auto}
+.graf text{font-family:inherit;fill:var(--texto2);font-size:11.5px}
+.graf .eje{stroke:var(--borde);stroke-width:1}
+.graf .rej{stroke:var(--borde2);stroke-width:1}
+.graf .ser{fill:none;stroke:var(--texto);stroke-width:1.8}
+.graf .pt{fill:var(--panel);stroke:var(--texto);stroke-width:1.8}
+.graf .pt.ult{fill:var(--texto)}
+.graf .pt.mal{fill:var(--p2);stroke:var(--p2)}
+.graf .media{stroke:var(--equipo);stroke-width:1.5;stroke-dasharray:6 4}
+.graf .lim{stroke:var(--p2);stroke-width:1.5;stroke-dasharray:3 3}
+.graf .banda{fill:var(--equipo2);opacity:.55}
+.graf .cruz{stroke:var(--texto3);stroke-width:1;stroke-dasharray:2 3}
+.tip{position:absolute;pointer-events:none;background:var(--sel);color:var(--sel-t);font-size:12px;padding:5px 8px;border-radius:3px;white-space:nowrap;display:none;z-index:5;font-variant-numeric:tabular-nums}
+.tip small{display:block;opacity:.8}
+
+dialog#dlg-login{border:1px solid var(--borde);border-radius:6px;background:var(--panel);color:var(--texto);padding:0;width:min(380px,92vw);box-shadow:0 10px 40px rgba(0,0,0,.4)}
+dialog#dlg-login::backdrop{background:rgba(10,12,14,.55)}
+#dlg-login h2{margin:0;padding:12px 16px;font-size:15px;background:var(--panel2);border-bottom:1px solid var(--borde2)}
+#dlg-login form{padding:16px;display:grid;gap:10px}
+#dlg-login input{font:inherit;padding:9px 10px;border:1px solid var(--borde);border-radius:4px;background:var(--bg);color:var(--texto);width:100%}
+#dlg-login .err{color:var(--texto);background:var(--p3b);border:1px solid var(--p3);border-radius:4px;padding:6px 9px;font-size:13px;display:none}
+#dlg-login .acc{display:flex;gap:8px;justify-content:flex-end;margin-top:4px}
+.sesion-op{background:var(--sel)!important;color:var(--sel-t)!important;border-color:var(--sel)!important}
+#toast{position:fixed;right:16px;bottom:44px;display:grid;gap:8px;z-index:60;max-width:min(420px,90vw)}
+#toast div{background:var(--sel);color:var(--sel-t);padding:9px 14px;border-radius:4px;box-shadow:0 2px 8px rgba(0,0,0,.35);border-left:6px solid var(--p2)}
+
+footer#barra{flex:none;background:var(--cab);border-top:1px solid var(--borde);padding:5px 16px;display:flex;gap:18px;flex-wrap:wrap;font-size:12px;color:var(--texto2)}
+footer#barra b{color:var(--texto);font-weight:600}
+footer#barra .der{margin-left:auto}
+
+.solo-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+@media (max-width:1180px){
+  .g-resumen{grid-template-columns:1fr}
+  .g-res{grid-template-columns:1fr}
+}
+@media (max-width:900px){
+  #cabecera{grid-template-columns:1fr auto}
+  #cabecera .banner{grid-column:1 / -1;order:3}
+  .marca small,.reloj span{display:none}
+  .marca h1{white-space:normal;font-size:13.5px}
+  .reloj{display:none}
+  .chip-com{padding:0 6px}
+  .g-2{grid-template-columns:1fr}
+  .minis{grid-template-columns:1fr}
+  main{padding:10px}
+  #nav .tecla{display:none}
+  .datos-cam{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:520px){
+  .marca h1{font-size:13.5px;white-space:normal}
+  .pv{font-size:28px}
+  .cab-der .btn-i span.t{display:none}
+  #cabecera{padding:8px 10px;gap:8px}
+  .chip-com #chip-com-t{max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+</style>
+</head>
+<body>
+<a class="saltar" href="#principal">Saltar al contenido</a>
+
+<header id="cabecera">
+  <div class="marca">
+    <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="1" y="1" width="32" height="32" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 24 L12 14 L17 20 L22 9 L27 24Z" fill="currentColor" opacity=".85"/></svg>
+    <div><h1>Estación de densidad aparente</h1><small>Madera balsa · visión artificial + celda de carga</small></div>
+  </div>
+  <button class="banner" id="banner" type="button" data-p="" data-ack="1" aria-label="Banner de alarmas"></button>
+  <div class="cab-der">
+    <div class="reloj" aria-label="Fecha y hora local"><b id="reloj-h" class="num">--:--:--</b><span id="reloj-f" class="num">----</span></div>
+    <span class="chip-com" id="chip-com" title="Enlace entre esta página y el programa de la estación"><i></i><span id="chip-com-t">Enlace</span></span>
+    <button class="btn-i" id="btn-sesion" type="button" title="Visitante: solo ve el resumen. Inicie sesión como operador para ver el resto y controlar la luz."><span aria-hidden="true">●</span><span class="t" id="btn-sesion-t">Visitante · Iniciar sesión</span></button>
+    <button class="btn-i" id="btn-sonido" type="button" aria-pressed="false" title="Aviso sonoro al activarse una alarma"><span aria-hidden="true">♪</span><span class="t">Sonido</span></button>
+    <button class="btn-i" id="btn-tema" type="button" aria-pressed="false" title="Alternar tema claro / oscuro"><span aria-hidden="true">◐</span><span class="t">Tema</span></button>
+  </div>
+</header>
+
+<div id="aviso-com" role="alert">Sin comunicación con el programa de la estación. Los valores mostrados no están actualizados (última actualización: <span id="aviso-hora">—</span>).</div>
+
+<nav id="nav" role="tablist" aria-label="Pantallas">
+  <button role="tab" id="t-resumen" data-p="resumen" aria-selected="true" aria-controls="p-resumen">Resumen <span class="tecla">1</span></button>
+  <button role="tab" id="t-camaras" data-p="camaras" aria-selected="false" aria-controls="p-camaras" tabindex="-1">Cámaras e iluminación <span class="tecla">2</span></button>
+  <button role="tab" id="t-resultados" data-p="resultados" aria-selected="false" aria-controls="p-resultados" tabindex="-1">Resultados <span class="tecla">3</span></button>
+  <button role="tab" id="t-tendencias" data-p="tendencias" aria-selected="false" aria-controls="p-tendencias" tabindex="-1">Tendencias <span class="tecla">4</span></button>
+  <button role="tab" id="t-alarmas" data-p="alarmas" aria-selected="false" aria-controls="p-alarmas" tabindex="-1">Alarmas <span class="cuenta" id="cuenta-al">0</span> <span class="tecla">5</span></button>
+  <button role="tab" id="t-sistema" data-p="sistema" aria-selected="false" aria-controls="p-sistema" tabindex="-1">Sistema <span class="tecla">6</span></button>
+</nav>
+
+<main id="principal" tabindex="-1">
+
+<!-- ===================== 1. RESUMEN ===================== -->
+<section class="pantalla activa" id="p-resumen" role="tabpanel" aria-labelledby="t-resumen">
+  <div class="titulo-pantalla"><h2>Resumen de la estación</h2><span>Vista general del proceso</span></div>
+  <div class="rejilla g-resumen">
+    <div>
+      <div class="panel">
+        <h3>Diagrama de proceso <span class="der"><span class="estado-txt" id="r-fase-chip">—</span></span></h3>
+        <div class="cuerpo" style="padding:8px 10px">
+          <svg class="mimico" viewBox="0 0 800 340" role="img" aria-label="Diagrama: báscula al centro, un módulo LED y una cámara a cada lado" id="mimico">
+            <!-- vistas -->
+            <line class="visual" x1="108" y1="210" x2="352" y2="205"/>
+            <line class="visual" x1="692" y1="210" x2="448" y2="205"/>
+            <line class="luzl" x1="135" y1="56" x2="362" y2="176"/>
+            <line class="luzl" x1="665" y1="56" x2="438" y2="176"/>
+
+            <!-- módulo LED 1 -->
+            <text x="40" y="24" font-size="12" class="t2">XC-301 · Módulo LED iPhone 15 (CH3)</text>
+            <rect class="pista" x="40" y="32" width="190" height="18"/>
+            <rect id="m-l15" x="40" y="32" width="0" height="18" fill="var(--relleno)"/>
+            <text id="m-l15-t" x="240" y="47" font-size="15" font-weight="600">0 %</text>
+            <!-- módulo LED 2 -->
+            <text x="760" y="24" font-size="12" class="t2" text-anchor="end">XC-302 · Módulo LED iPhone 11 (CH2)</text>
+            <rect class="pista" x="570" y="32" width="190" height="18"/>
+            <rect id="m-l11" x="570" y="32" width="0" height="18" fill="var(--relleno)"/>
+            <text id="m-l11-t" x="560" y="47" font-size="15" font-weight="600" text-anchor="end">0 %</text>
+
+            <!-- cámara 1 -->
+            <rect class="eq" x="40" y="150" width="68" height="116" rx="13"/>
+            <circle cx="74" cy="174" r="10" fill="none" stroke="var(--equipo)" stroke-width="2"/>
+            <circle cx="74" cy="174" r="3.5" fill="var(--equipo)"/>
+            <text x="40" y="288" font-size="13" font-weight="700" class="tag">QT-201</text>
+            <text x="40" y="304" font-size="12" class="t2">iPhone 15 Pro Max</text>
+            <text id="m-c15-e" x="40" y="322" font-size="12.5" font-weight="600">—</text>
+            <!-- cámara 2 -->
+            <rect class="eq" x="692" y="150" width="68" height="116" rx="13"/>
+            <circle cx="726" cy="174" r="10" fill="none" stroke="var(--equipo)" stroke-width="2"/>
+            <circle cx="726" cy="174" r="3.5" fill="var(--equipo)"/>
+            <text x="760" y="288" font-size="13" font-weight="700" class="tag" text-anchor="end">QT-202</text>
+            <text x="760" y="304" font-size="12" class="t2" text-anchor="end">iPhone 11</text>
+            <text id="m-c11-e" x="760" y="322" font-size="12.5" font-weight="600" text-anchor="end">—</text>
+
+            <!-- báscula -->
+            <text id="m-fase" x="400" y="26" font-size="13" text-anchor="middle" class="t2">—</text>
+            <text id="m-masa" x="400" y="108" font-size="34" font-weight="600" text-anchor="middle">—</text>
+            <text id="m-masa-e" x="400" y="132" font-size="12.5" text-anchor="middle" class="t2">—</text>
+            <rect id="m-probeta" x="360" y="168" width="80" height="60" rx="2" fill="none" stroke="var(--equipo)" stroke-width="2" stroke-dasharray="5 4"/>
+            <rect class="eq" x="326" y="230" width="148" height="14" rx="2"/>
+            <rect class="eq" x="316" y="244" width="168" height="48" rx="4"/>
+            <text x="400" y="266" font-size="13" font-weight="700" text-anchor="middle" class="tag">WT-101</text>
+            <text x="400" y="283" font-size="11.5" text-anchor="middle" class="t2">Celda de carga 1 kg · HX711</text>
+            <g id="m-alarmas"></g>
+          </svg>
+        </div>
+      </div>
+      <div class="minis">
+        <figure class="panel mini" style="margin:0" data-ir="camaras">
+          <figcaption class="cab-panel"><span class="tag">QT-201</span> iPhone 15 Pro Max <span class="der estado-txt" id="mi-15-e">—</span></figcaption>
+          <div class="visor" id="mv-15"><img data-video="iphone15" alt="Imagen en vivo del iPhone 15 Pro Max"><div class="sinsenal">SIN SEÑAL</div></div>
+        </figure>
+        <figure class="panel mini" style="margin:0" data-ir="camaras">
+          <figcaption class="cab-panel"><span class="tag">QT-202</span> iPhone 11 <span class="der estado-txt" id="mi-11-e">—</span></figcaption>
+          <div class="visor" id="mv-11"><img data-video="iphone11" alt="Imagen en vivo del iPhone 11"><div class="sinsenal">SIN SEÑAL</div></div>
+        </figure>
+      </div>
+    </div>
+
+    <div class="apilar">
+      <div class="panel">
+        <h3><span class="tag">WT-101</span> Báscula <span class="der estado-txt" id="r-bal-e">—</span></h3>
+        <div class="cuerpo">
+          <div class="et">Masa</div>
+          <div class="pv" id="r-masa">—</div>
+          <div class="anal" aria-hidden="true"><div class="relleno" id="r-masa-b" style="width:0"></div></div>
+          <div class="anal-esc"><span>0 g</span><span>500 g</span><span>1000 g</span></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Última medición <span class="der estado-txt" id="r-cal">—</span></h3>
+        <div class="cuerpo">
+          <div class="et">Densidad aparente</div>
+          <div class="pv" id="r-den">—</div>
+          <div class="anal" aria-hidden="true" id="r-den-a"><div class="zona" id="r-den-z"></div><div class="marca-v" id="r-den-m" style="left:50%"></div></div>
+          <div class="anal-esc"><span id="r-den-lo">—</span><span id="r-den-nota">historial ±2σ</span><span id="r-den-hi">—</span></div>
+          <dl class="kv" style="margin-top:12px">
+            <dt>Masa</dt><dd id="r-u-masa">—</dd>
+            <dt>Volumen</dt><dd id="r-u-vol">—</dd>
+            <dt>Mediciones</dt><dd id="r-u-n">0</dd>
+          </dl>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Secuencia de proceso</h3>
+        <div class="cuerpo"><ol class="pasos" id="pasos"></ol></div>
+      </div>
+      <div class="panel">
+        <h3>Alarmas <span class="der"><button class="btn" style="min-height:26px;padding:2px 10px" data-ir="alarmas" type="button" data-solo-op>Ver</button></span></h3>
+        <div class="cuerpo"><div class="resumen-prio" id="r-prio"></div><div class="nota" id="r-prio-n" style="margin-top:8px"></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 2. CÁMARAS E ILUMINACIÓN ===================== -->
+<section class="pantalla" id="p-camaras" role="tabpanel" aria-labelledby="t-camaras">
+  <div class="titulo-pantalla"><h2>Cámaras e iluminación</h2><span>Imagen con la detección del modelo · control de los módulos LED</span></div>
+  <div class="panel barra-guardia" id="guardia">
+    <button class="btn pri" id="btn-armar" type="button">Habilitar ajuste manual</button>
+    <span class="guardia-txt" id="guardia-t">Ajuste manual bloqueado</span>
+    <span class="nota" id="guardia-n">El programa regula la luz solo durante la búsqueda y la medición. Fuera de esas fases puede ajustarla a mano.</span>
+    <span style="margin-left:auto" class="rap" id="rap-todas">
+      <button type="button" data-todas="0">Todas 0 %</button>
+      <button type="button" data-todas="50">Todas 50 %</button>
+      <button type="button" data-todas="100">Todas 100 %</button>
+    </span>
+  </div>
+  <div class="rejilla g-2" id="cams"></div>
+</section>
+
+<!-- ===================== 3. RESULTADOS ===================== -->
+<section class="pantalla" id="p-resultados" role="tabpanel" aria-labelledby="t-resultados">
+  <div class="titulo-pantalla"><h2>Resultados</h2><span>Densidad aparente = masa / volumen · volumen = arista compartida × arista de cada cámara</span></div>
+  <div class="rejilla g-res">
+    <div class="panel">
+      <h3>Última medición <span class="der estado-txt" id="rs-cal">—</span></h3>
+      <div class="cuerpo" id="rs-ultima"></div>
+    </div>
+    <div class="panel">
+      <h3>Estadística de la serie</h3>
+      <div class="cuerpo" id="rs-stats"></div>
+    </div>
+  </div>
+  <div class="panel" style="margin-top:14px">
+    <h3>Historial de mediciones <span class="der"><a class="btn" style="text-decoration:none;color:inherit;display:inline-block;padding:3px 10px;min-height:0" href="/api/csv" download>Descargar CSV</a></span></h3>
+    <div class="tabla-c" id="rs-tabla"></div>
+  </div>
+</section>
+
+<!-- ===================== 4. TENDENCIAS ===================== -->
+<section class="pantalla" id="p-tendencias" role="tabpanel" aria-labelledby="t-tendencias">
+  <div class="titulo-pantalla"><h2>Tendencias</h2><span>Series con ejes, unidades y límites estadísticos</span></div>
+  <div class="rejilla">
+    <div class="panel"><h3>Densidad aparente por medición <span class="der nota" id="tn-d-n"></span></h3><div class="cuerpo"><div class="graf" id="g-den"></div></div></div>
+    <div class="rejilla g-2">
+      <div class="panel"><h3>Diferencia en la arista compartida <span class="der nota">límite de calidad</span></h3><div class="cuerpo"><div class="graf" id="g-dif"></div></div></div>
+      <div class="panel"><h3><span class="tag">WT-101</span> Masa en vivo <span class="der nota">últimos 60 s</span></h3><div class="cuerpo"><div class="graf" id="g-masa"></div></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 5. ALARMAS ===================== -->
+<section class="pantalla" id="p-alarmas" role="tabpanel" aria-labelledby="t-alarmas">
+  <div class="titulo-pantalla"><h2>Alarmas y eventos</h2><span>Estados según ISA-18.2 · una alarma reconocida sigue activa hasta que la condición se normalice</span></div>
+  <div class="panel">
+    <h3>Resumen de alarmas
+      <span class="der" style="display:flex;gap:10px;align-items:center">
+        <span class="seg" role="group" aria-label="Filtro"><button type="button" data-f="pend" aria-pressed="true">Activas / pendientes</button><button type="button" data-f="todas" aria-pressed="false">Inventario</button></span>
+        <button class="btn pri" id="btn-ack-todas" type="button" style="min-height:28px;padding:2px 12px">Reconocer todas</button>
+      </span>
+    </h3>
+    <div class="cuerpo" style="padding-bottom:6px"><div class="resumen-prio" id="al-prio"></div></div>
+    <div class="tabla-c" id="al-tabla" style="max-height:none"></div>
+  </div>
+  <div class="panel" style="margin-top:14px">
+    <h3>Bitácora de eventos
+      <span class="der" style="display:flex;gap:10px;align-items:center">
+        <span class="seg" role="group" aria-label="Categoría" id="ev-filtro"></span>
+        <a class="btn" style="text-decoration:none;color:inherit;display:inline-block;padding:3px 10px;min-height:0" href="/api/bitacora" download>Descargar CSV</a>
+      </span>
+    </h3>
+    <div class="tabla-c" id="ev-tabla"></div>
+  </div>
+</section>
+
+<!-- ===================== 6. SISTEMA ===================== -->
+<section class="pantalla" id="p-sistema" role="tabpanel" aria-labelledby="t-sistema">
+  <div class="titulo-pantalla"><h2>Sistema</h2><span>Comunicaciones, configuración, convenciones y normas</span></div>
+  <div class="rejilla g-2">
+    <div class="panel"><h3>Comunicaciones</h3><div class="tabla-c" id="si-com" style="max-height:none"></div></div>
+    <div class="panel"><h3>Configuración del programa</h3><div class="cuerpo" id="si-conf"></div></div>
+  </div>
+  <div class="panel" style="margin-top:14px">
+    <h3>Convenciones de pantalla</h3>
+    <div class="cuerpo leyenda" id="si-leyenda"></div>
+  </div>
+  <div class="panel" style="margin-top:14px">
+    <h3>Criterios y normas aplicados</h3>
+    <div class="cuerpo">
+      <ul class="normas">
+        <li><b>ANSI/ISA-101.01</b> · interfaces hombre-máquina: fondo gris neutro, color reservado para condiciones anormales, jerarquía de pantallas (resumen → detalle → diagnóstico), indicadores analógicos con rango, valores con calidad visible.</li>
+        <li><b>ANSI/ISA-18.2 / IEC 62682</b> · gestión de alarmas: cuatro estados (normal, activa sin reconocer, activa reconocida, normal sin reconocer), prioridades, retardo de activación, consecuencia y acción correctiva por alarma, reconocimientos registrados.</li>
+        <li><b>ISA-5.1</b> · etiquetas de instrumento (WT-101, QT-201, XC-301 …) iguales en el diagrama, las tablas y la bitácora.</li>
+        <li><b>Ignition (Inductive Automation)</b> · cinco prioridades (Diagnóstico, Baja, Media, Alta, Crítica) y estilo de la tabla de estado de alarmas por prioridad y estado.</li>
+        <li><b>ISO 8601</b> · marcas de tiempo con fecha, hora y zona horaria en la bitácora y su CSV.</li>
+        <li><b>IEC 60073 / ISO 9241</b> · el color nunca es la única señal: cada prioridad lleva forma y texto; contraste alto, foco visible, uso con teclado, movimiento reducido respetado.</li>
+      </ul>
+      <p class="nota" style="margin:12px 0 0"><b>Alcance.</b> Se aplican los principios de estas normas a un prototipo académico; no es una certificación. Solo hay dos roles (visitante, que ve únicamente el Resumen, y operador con una clave única), sin gestión de usuarios individuales. No incluye documento formal de filosofía y racionalización de alarmas, ni suspensión (shelving) de alarmas.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer id="barra">
+  <span>Fase: <b id="b-fase">—</b></span>
+  <span>Báscula: <b id="b-bal">—</b></span>
+  <span>Activo: <b id="b-act" class="num">—</b></span>
+  <span class="der">v<span id="b-ver">—</span> · actualizado <b id="b-upd" class="num">—</b></span>
+</footer>
+<dialog id="dlg-login" aria-labelledby="dlg-t">
+  <h2 id="dlg-t">Iniciar sesión como operador</h2>
+  <form method="dialog" id="frm-login" autocomplete="on">
+    <p class="nota" style="margin:0">Los visitantes solo ven la pantalla Resumen. El operador accede a todas las pantallas, puede cambiar la luz y reconocer alarmas.</p>
+    <label for="inp-clave"><span class="et">Clave de operador</span></label>
+    <input id="inp-clave" type="password" autocomplete="current-password" required>
+    <div class="err" id="dlg-err" role="alert"></div>
+    <div class="acc"><button type="button" class="btn" id="dlg-cancelar">Cancelar</button><button type="submit" class="btn pri" id="dlg-entrar">Entrar</button></div>
+  </form>
+</dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<div class="solo-sr" id="anuncio" aria-live="assertive"></div>
+
+<script>
+"use strict";
+/* ======================= utilidades ======================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=(v,d=2)=>(v===null||v===undefined||Number.isNaN(v))?"—":Number(v).toFixed(d);
+const PRIO={0:"Diagnóstico",1:"Baja",2:"Media",3:"Alta",4:"Crítica"};
+const EST_AL={activa_sin_reconocer:"Activa · sin reconocer",activa_reconocida:"Activa · reconocida",normal_sin_reconocer:"Normal · sin reconocer",normal:"Normal"};
+const hhmmss=iso=>iso?iso.slice(11,19):"—";
+const fechaHora=iso=>iso?iso.slice(0,10)+" "+iso.slice(11,23):"—";
+const dur=s=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h} h ${String(m).padStart(2,"0")} min`:m?`${m} min ${String(s%60).padStart(2,"0")} s`:`${s} s`};
+function guardar(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+function leer(k){try{return localStorage.getItem(k)}catch(e){return null}}
+
+/* ======================= estado global ======================= */
+let S=null, ultimoOk=0, latencia=null, pantalla="resumen";
+let armadoHasta=0, sonido=false, ctxAudio=null;
+let filtroAl="pend", filtroEv="Todos";
+const abiertas=new Set(), arrastrando={}, esperando={};
+const vistos=new Set();
+const comOk=()=>ultimoOk>0&&Date.now()-ultimoOk<3000;
+
+/* ======================= iconos de prioridad (forma + color) ======================= */
+function icono(p,estado){
+  const hueco=estado==="normal_sin_reconocer";
+  const c=`var(--p${p})`;
+  const f=hueco?"none":c, s=`stroke="${c}" stroke-width="${hueco?2:1.2}"`;
+  const forma={
+    4:`<path d="M9 1.2 16.8 9 9 16.8 1.2 9Z" fill="${f}" ${s}/>`,
+    3:`<path d="M9 1.8 17 16H1Z" fill="${f}" ${s} stroke-linejoin="round"/>`,
+    2:`<rect x="2" y="2" width="14" height="14" rx="2.5" fill="${f}" ${s}/>`,
+    1:`<circle cx="9" cy="9" r="7" fill="${f}" ${s}/>`,
+    0:`<circle cx="9" cy="9" r="6.2" fill="none" stroke="${c}" stroke-width="2.4"/>`
+  }[p];
+  return `<span class="ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 18 18">${forma}</svg></span>`;
+}
+
+/* ======================= navegación ======================= */
+function irA(p,foco){
+  if(!esOperador())p="resumen";
+  pantalla=p;
+  $$("#nav button").forEach(b=>{const on=b.dataset.p===p;b.setAttribute("aria-selected",on);b.tabIndex=on?0:-1;if(on&&foco)b.focus()});
+  $$(".pantalla").forEach(s=>s.classList.toggle("activa",s.id==="p-"+p));
+  gestionarVideo(); renderPantalla(true); window.scrollTo(0,0);
+}
+$("#nav").addEventListener("click",e=>{const b=e.target.closest("button[data-p]");if(b)irA(b.dataset.p)});
+$("#nav").addEventListener("keydown",e=>{
+  const bs=$$("#nav button");const i=bs.findIndex(b=>b.dataset.p===pantalla);
+  if(e.key==="ArrowRight"){irA(bs[(i+1)%bs.length].dataset.p,true);e.preventDefault()}
+  if(e.key==="ArrowLeft"){irA(bs[(i-1+bs.length)%bs.length].dataset.p,true);e.preventDefault()}
+});
+document.addEventListener("keydown",e=>{
+  if(e.target.matches("input,textarea,select")||e.ctrlKey||e.metaKey||e.altKey)return;
+  const k="123456".indexOf(e.key);
+  if(k>0&&!esOperador())return;
+  if(k>=0)irA(["resumen","camaras","resultados","tendencias","alarmas","sistema"][k]);
+});
+document.addEventListener("click",e=>{const x=e.target.closest("[data-ir]");if(x&&esOperador())irA(x.dataset.ir)});
+$("#banner").addEventListener("click",e=>{if(e.target.closest(".ack"))return;if(esOperador())irA("alarmas")});
+
+/* ======================= tema y sonido ======================= */
+function aplicarTema(t){document.documentElement.dataset.tema=t;$("#btn-tema").setAttribute("aria-pressed",t==="oscuro");guardar("tema",t);renderPantalla(true)}
+$("#btn-tema").addEventListener("click",()=>aplicarTema(document.documentElement.dataset.tema==="oscuro"?"claro":"oscuro"));
+$("#btn-sonido").addEventListener("click",()=>{sonido=!sonido;$("#btn-sonido").setAttribute("aria-pressed",sonido);guardar("sonido",sonido?"1":"0");if(sonido)pitido()});
+function pitido(){
+  try{ctxAudio=ctxAudio||new (window.AudioContext||window.webkitAudioContext)();
+    const o=ctxAudio.createOscillator(),g=ctxAudio.createGain();o.type="sine";o.frequency.value=880;g.gain.value=.06;
+    o.connect(g);g.connect(ctxAudio.destination);o.start();o.stop(ctxAudio.currentTime+.16)}catch(e){}
+}
+let ultAviso={t:"",ms:0};
+function aviso(t){if(ultAviso.t===t&&Date.now()-ultAviso.ms<3500)return;ultAviso={t,ms:Date.now()};const d=document.createElement("div");d.textContent=t;$("#toast").appendChild(d);setTimeout(()=>d.remove(),4200)}
+
+/* ======================= comunicación con el programa ======================= */
+async function traer(){
+  const t0=performance.now();
+  try{
+    const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),2500);
+    const r=await fetch("/api/estado",{cache:"no-store",signal:ctl.signal});clearTimeout(to);
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    const previo=comOk();S=await r.json();ultimoOk=Date.now();latencia=performance.now()-t0;
+    if(!previo)reiniciarVideo();
+  }catch(e){}
+}
+let destinoInicial=null;
+async function sondear(){
+  await traer();
+  if(destinoInicial&&S){if(esOperador())irA(destinoInicial);destinoInicial=null}
+  renderTodo();
+  setTimeout(sondear,500);
+}
+const esOperador=()=>!!(S&&S.sesion&&S.sesion.operador);
+
+async function post(ruta,cuerpo){
+  const r=await fetch(ruta,{method:"POST",cache:"no-store",headers:{"X-Balsa":"1","Content-Type":"application/json"},body:cuerpo?JSON.stringify(cuerpo):undefined});
+  let j={};try{j=await r.json()}catch(e){}
+  return {ok:r.ok,codigo:r.status,datos:j};
+}
+
+/* ======================= alarmas: utilidades ======================= */
+const pendientes=()=>(S?S.alarmas:[]).filter(a=>a.estado!=="normal");
+const activas=()=>(S?S.alarmas:[]).filter(a=>a.estado==="activa_sin_reconocer"||a.estado==="activa_reconocida");
+function ordenAl(a,b){
+  const ra=a.estado==="activa_sin_reconocer"?0:a.estado==="activa_reconocida"?1:a.estado==="normal_sin_reconocer"?2:3;
+  const rb=b.estado==="activa_sin_reconocer"?0:b.estado==="activa_reconocida"?1:b.estado==="normal_sin_reconocer"?2:3;
+  return (b.prioridad-a.prioridad)||(ra-rb)||String(b.t_activa||"").localeCompare(String(a.t_activa||""));
+}
+function mayorPrioEtiqueta(tag){
+  const l=activas().filter(a=>a.tag.split("/").some(t=>t===tag||a.tag.includes(tag))).sort(ordenAl);
+  return l[0]||null;
+}
+async function reconocer(id){
+  const r=await post("/api/ack"+(id?"?id="+encodeURIComponent(id):""));
+  if(r.codigo===401){aviso("Inicie sesión como operador para reconocer alarmas");await traer();renderTodo()}
+  else if(!r.ok)aviso("No se pudo reconocer la alarma");
+}
+$("#btn-ack-todas").addEventListener("click",()=>reconocer(null));
+
+/* ======================= render general ======================= */
+function renderTodo(){
+  renderCabecera();
+  renderPantalla(false);
+}
+function renderPantalla(forzar){
+  if(!S)return;
+  ({resumen:renderResumen,camaras:renderCamaras,resultados:renderResultados,tendencias:renderTendencias,alarmas:renderAlarmas,sistema:renderSistema}[pantalla])(forzar);
+}
+
+function renderCabecera(){
+  const ok=comOk();
+  document.body.classList.toggle("sin-datos",!ok&&(ultimoOk>0||performance.now()>6000));
+  $("#aviso-hora").textContent=ultimoOk?new Date(ultimoOk).toLocaleTimeString("es-CO",{hour12:false}):"nunca";
+  const chip=$("#chip-com");chip.classList.toggle("mala",!ok);
+  $("#chip-com-t").textContent=ok?"Enlace OK"+(latencia!=null?` · ${Math.round(latencia)} ms`:""):"Sin enlace";
+  const ahora=new Date();
+  $("#reloj-h").textContent=ahora.toLocaleTimeString("es-CO",{hour12:false});
+  $("#reloj-f").textContent=ahora.getFullYear()+"-"+String(ahora.getMonth()+1).padStart(2,"0")+"-"+String(ahora.getDate()).padStart(2,"0")+" · hora local";
+  if(!S)return;
+  const op=esOperador(),bs=$("#btn-sesion");
+  bs.classList.toggle("sesion-op",op);
+  $("#btn-sesion-t").textContent=op?`Operador · ${Math.max(1,Math.round(S.sesion.restante/60))} min · Salir`:"Visitante · Iniciar sesión";
+  bs.title=op?"Cerrar la sesión de operador":"Visitante: solo ve el resumen. Inicie sesión como operador para ver el resto y controlar la luz.";
+  $("#nav").style.display=op?"flex":"none";
+  $$("[data-solo-op]").forEach(x=>x.style.display=op?"":"none");
+  document.body.classList.toggle("visitante",!op);
+  if(!op&&pantalla!=="resumen")irA("resumen");
+
+  // banner de alarmas (nunca se oculta)
+  const p=pendientes().sort(ordenAl);
+  const b=$("#banner");
+  if(!p.length){
+    b.dataset.p="";b.dataset.ack="1";
+    b.innerHTML=`<span class="txt"><b>Sin alarmas activas</b><small>${S.resumen_alarmas.activas} activas · ${S.resumen_alarmas.sin_reconocer} sin reconocer</small></span>`;
+    b.setAttribute("aria-label","Sin alarmas activas");
+  }else{
+    const t=p[0];const sin=p.filter(a=>a.estado==="activa_sin_reconocer"||a.estado==="normal_sin_reconocer").length;
+    b.dataset.p=String(t.prioridad);b.dataset.ack=sin?"0":"1";
+    b.innerHTML=`${icono(t.prioridad,t.estado)}<span class="txt"><b>${esc(PRIO[t.prioridad].toUpperCase())} · ${esc(t.tag)} · ${esc(t.texto)}</b><small>${esc(EST_AL[t.estado])} · desde ${esc(hhmmss(t.t_activa))}${t.valor?" · "+esc(t.valor):""}</small></span>`+
+      (p.length>1?`<span class="mas">+${p.length-1} más</span>`:"")+(sin&&esOperador()?`<span class="ack" role="button" tabindex="0">Reconocer</span>`:"");
+    b.setAttribute("aria-label",`Alarma ${PRIO[t.prioridad]}: ${t.texto}`);
+    const a=$(".ack",b);if(a){a.onclick=ev=>{ev.stopPropagation();reconocer(null)};a.onkeydown=ev=>{if(ev.key==="Enter"||ev.key===" "){ev.stopPropagation();ev.preventDefault();reconocer(null)}}}
+  }
+  // contador en la pestaña
+  const c=$("#cuenta-al"),tot=pendientes();
+  c.style.display=tot.length?"inline-flex":"none";c.textContent=tot.length;
+  c.dataset.p=tot.length?String(tot.sort(ordenAl)[0].prioridad):"";
+  // anuncio y sonido ante alarmas nuevas
+  S.alarmas.forEach(a=>{
+    if(a.estado==="activa_sin_reconocer"){
+      const k=a.id+"|"+a.t_activa;
+      if(!vistos.has(k)){vistos.add(k);
+        $("#anuncio").textContent=`Alarma ${PRIO[a.prioridad]}: ${a.texto}`;
+        if(sonido&&a.prioridad>=2)pitido();
+      }
+    }
+  });
+  // barra de estado
+  $("#b-fase").textContent=S.fase;
+  $("#b-bal").textContent=balTxt(S.balanza).corto;
+  $("#b-act").textContent=dur(S.tiempo_activo);
+  $("#b-ver").textContent=S.version;
+  $("#b-upd").textContent=hhmmss(S.ahora);
+}
+setInterval(()=>{if(S)renderCabecera();else{const a=new Date();$("#reloj-h").textContent=a.toLocaleTimeString("es-CO",{hour12:false})}},1000);
+
+function balTxt(b){
+  if(!b.conectada)return {corto:"Sin comunicación",largo:"Sin comunicación",anormal:true};
+  const m={0:["Armando","Armando · estabilizando el cero"],1:["Lista","Lista · coloque la probeta"],2:["Pesando","Pesando · estabilizando"],3:["Masa estable","Masa estable"]}[b.estado];
+  return {corto:m?m[0]:String(b.estado),largo:m?m[1]:String(b.estado),anormal:false};
+}
+function chipEstado(el,txt,anormal){el.textContent=txt;el.classList.toggle("anormal",!!anormal)}
+
+/* ======================= 1. resumen ======================= */
+const PASOS=["Esperando probeta","Preparación","Búsqueda de luz","Medición","Retirar probeta"];
+function paso(f){
+  if(f==="Esperando probeta")return 0;
+  if(f==="Buscando luz")return 2;
+  if(f==="Midiendo")return 3;
+  if(f==="Retira la probeta")return 4;
+  if(f==="Detenido")return -1;
+  return 1;
+}
+function renderResumen(){
+  const bt=balTxt(S.balanza), bal=S.balanza;
+  const anormalFase=/Reconect|Detenido/.test(S.fase);
+  chipEstado($("#r-fase-chip"),S.fase,anormalFase);
+  chipEstado($("#r-bal-e"),bt.largo,bt.anormal);
+  // masa
+  const obs=bal.edad!==null&&bal.edad>3;
+  const masaOk=bal.conectada&&!obs&&bal.masa!==null;
+  const rm=$("#r-masa");
+  rm.innerHTML=masaOk?`${fmt(bal.masa,2)}<small>g</small>`:`<span class="mala">— <small>g</small></span>`+(!bal.conectada?`<span class="q">SIN COM.</span>`:obs?`<span class="q">OBSOLETO</span>`:"");
+  $("#r-masa-b").style.width=masaOk?Math.min(100,bal.masa/10)+"%":"0";
+  // última medición
+  const h=S.historial,u=h[h.length-1],st=S.estadisticas;
+  $("#r-den").innerHTML=u?`${fmt(u.densidad,4)}<small>g/cm³</small>`:`<span class="mala">—</span>`;
+  $("#r-u-masa").textContent=u?fmt(u.masa,2)+" g":"—";
+  $("#r-u-vol").textContent=u?fmt(u.volumen,1)+" cm³":"—";
+  $("#r-u-n").textContent=st?st.n:0;
+  chipEstado($("#r-cal"),u?"Calidad: "+u.calidad:"Sin datos",u&&u.calidad!=="Buena");
+  if(u&&st&&st.n>=3){
+    const lo=st.media-2*st.desviacion,hi=st.media+2*st.desviacion,sp=(hi-lo)||1e-9;
+    const mn=lo-sp*.35,mx=hi+sp*.35,pos=v=>Math.max(0,Math.min(100,(v-mn)/(mx-mn)*100));
+    $("#r-den-z").style.left=pos(lo)+"%";$("#r-den-z").style.width=(pos(hi)-pos(lo))+"%";
+    $("#r-den-m").style.left=pos(u.densidad)+"%";$("#r-den-m").style.display="block";
+    $("#r-den-lo").textContent=fmt(lo,4);$("#r-den-hi").textContent=fmt(hi,4);
+    $("#r-den-nota").textContent=(u.densidad<lo||u.densidad>hi)?"fuera de ±2σ":"zona ±2σ";
+  }else{
+    $("#r-den-z").style.width="0";$("#r-den-m").style.display="none";
+    $("#r-den-lo").textContent="—";$("#r-den-hi").textContent="—";
+    $("#r-den-nota").textContent=st?"se necesitan ≥3 mediciones":"sin mediciones";
+  }
+  // pasos
+  const k=paso(S.fase);
+  $("#pasos").innerHTML=PASOS.map((n,i)=>`<li class="${i<k?"hecho":i===k?"actual":""}" ${i===k?'aria-current="step"':""}><span class="pt">${i<k?"✓":i+1}</span><span>${n}</span><span class="t">${i===k?dur(S.fase_segundos):""}</span></li>`).join("");
+  // alarmas resumen
+  const act=activas(),pr=$("#r-prio");
+  pr.innerHTML=[4,3,2,1,0].map(p=>{const n=act.filter(a=>a.prioridad===p).length;return `<span class="cp" style="${n?"":"opacity:.55"}">${icono(p,"activa_reconocida")}${PRIO[p]} <b>${n}</b></span>`}).join("");
+  $("#r-prio-n").textContent=act.length?`${S.resumen_alarmas.sin_reconocer} sin reconocer.`:"Sin alarmas activas.";
+  // mimético
+  const L=S.luces,C=S.camaras;
+  $("#m-l15").setAttribute("width",190*L.iphone15.pct/100);$("#m-l15-t").textContent=L.iphone15.pct+" %";
+  $("#m-l11").setAttribute("x",760-190*L.iphone11.pct/100);$("#m-l11").setAttribute("width",190*L.iphone11.pct/100);$("#m-l11-t").textContent=L.iphone11.pct+" %";
+  const ce=(el,c)=>{const e=!c.conectada?"SIN CONEXIÓN":c.detectando?"DETECTANDO":"SIN DETECCIÓN";el.textContent=e;el.style.fill=!c.conectada?"var(--p3)":"var(--texto)"};
+  ce($("#m-c15-e"),C.iphone15);ce($("#m-c11-e"),C.iphone11);
+  $("#m-fase").textContent="Fase: "+S.fase;
+  $("#m-masa").innerHTML="";$("#m-masa").textContent=masaOk?fmt(bal.masa,2)+" g":"— g";
+  $("#m-masa").style.opacity=masaOk?1:.45;
+  $("#m-masa-e").textContent=bt.largo;
+  const pr2=$("#m-probeta");
+  if(bal.conectada&&bal.estado>=2||masaOk){pr2.setAttribute("fill","var(--equipo2)");pr2.removeAttribute("stroke-dasharray")}else{pr2.setAttribute("fill","none");pr2.setAttribute("stroke-dasharray","5 4")}
+  // indicadores de alarma sobre el equipo
+  const pos={"WT-101":[510,246],"QT-201":[112,152],"QT-202":[688,152],"XC-301":[258,32],"XC-302":[544,32]};
+  let g="";
+  for(const t in pos){const a=mayorPrioEtiqueta(t);if(!a)continue;
+    const p=a.prioridad,c=`var(--p${p})`,fill=a.estado==="activa_sin_reconocer"?c:`var(--panel)`;
+    const x=pos[t][0]-9,y=pos[t][1];
+    const f={4:`<path d="M9 1.2 16.8 9 9 16.8 1.2 9Z"/>`,3:`<path d="M9 1.8 17 16H1Z"/>`,2:`<rect x="2" y="2" width="14" height="14" rx="2.5"/>`,1:`<circle cx="9" cy="9" r="7"/>`,0:`<circle cx="9" cy="9" r="6"/>`}[p];
+    g+=`<g transform="translate(${x} ${y}) scale(1.25)" fill="${fill}" stroke="${c}" stroke-width="2" class="${a.estado==="activa_sin_reconocer"?"parp":""}"><title>${esc(PRIO[p])}: ${esc(a.texto)}</title>${f}</g>`;
+  }
+  $("#m-alarmas").innerHTML=g;
+  // miniaturas
+  chipEstado($("#mi-15-e"),estadoCam(C.iphone15),!C.iphone15.conectada);
+  chipEstado($("#mi-11-e"),estadoCam(C.iphone11),!C.iphone11.conectada);
+  $("#mv-15").classList.toggle("off",!C.iphone15.conectada);$("#mv-11").classList.toggle("off",!C.iphone11.conectada);
+}
+const estadoCam=c=>!c.conectada?"Sin conexión":c.detectando?"Probeta detectada":(c.estado||"").replace(/ - .*$/,"")||"Activa";
+
+/* ======================= 2. cámaras e iluminación ======================= */
+let camsConstruidas=false;
+function construirCams(){
+  const ch=(k)=>`
+  <article class="panel" id="cam-${k}">
+    <h3><span class="tag" id="c-${k}-tag"></span><span id="c-${k}-nom"></span><span class="der estado-txt" id="c-${k}-e">—</span></h3>
+    <div class="visor" id="cv-${k}"><img data-video="${k}" alt="Imagen en vivo con la detección del modelo"><div class="sinsenal">SIN SEÑAL</div></div>
+    <div class="datos-cam">
+      <div><span class="et">Largo</span><b id="c-${k}-l">—</b></div>
+      <div><span class="et">Ancho</span><b id="c-${k}-a">—</b></div>
+      <div><span class="et">Inferencia</span><b id="c-${k}-ms">—</b></div>
+      <div><span class="et">Detección</span><b id="c-${k}-d">—</b></div>
+    </div>
+    <div class="cuerpo" style="border-top:1px solid var(--borde2)">
+      <div class="fp-cab"><span class="tag" id="f-${k}-tag"></span><b>Módulo LED</b><span class="nota" id="f-${k}-canal"></span><span class="der"><span class="modo" id="f-${k}-modo" data-m="MAN">MAN</span></span></div>
+      <div class="fp-val"><div class="pv" id="f-${k}-v">0<small>%</small></div><span class="nota" id="f-${k}-sp"></span></div>
+      <div class="anal" aria-hidden="true"><div class="relleno" id="f-${k}-b" style="width:0"></div></div>
+      <div class="anal-esc"><span>0 %</span><span>50 %</span><span>100 %</span></div>
+      <input class="deslizador" type="range" min="0" max="100" step="1" value="0" id="f-${k}-s" aria-label="Potencia del módulo LED" disabled>
+      <div class="rap">
+        ${[0,25,50,75,100].map(v=>`<button type="button" data-luz="${k}" data-v="${v}" disabled>${v} %</button>`).join("")}
+        <button type="button" data-luz="${k}" data-d="-5" disabled aria-label="Bajar 5 por ciento">− 5</button>
+        <button type="button" data-luz="${k}" data-d="5" disabled aria-label="Subir 5 por ciento">+ 5</button>
+      </div>
+      <div class="razon" id="f-${k}-r"></div>
+    </div>
+  </article>`;
+  $("#cams").innerHTML=ch("iphone15")+ch("iphone11");
+  for(const k of ["iphone15","iphone11"]){
+    const s=$("#f-"+k+"-s");
+    let ultimo=0,pend=null;
+    s.addEventListener("input",()=>{
+      arrastrando[k]=true;extender();$("#f-"+k+"-v").innerHTML=`${s.value}<small>%</small>`;
+      const t=Date.now();
+      if(t-ultimo>160){ultimo=t;enviarLuz(k,+s.value,false)}
+      else{clearTimeout(pend);pend=setTimeout(()=>{ultimo=Date.now();enviarLuz(k,+s.value,false)},170)}
+    });
+    s.addEventListener("change",()=>{clearTimeout(pend);arrastrando[k]=false;esperando[k]={v:+s.value,t:Date.now()};enviarLuz(k,+s.value,true)});
+  }
+  $("#cams").addEventListener("click",e=>{
+    const b=e.target.closest("button[data-luz]");if(!b||b.disabled)return;
+    const k=b.dataset.luz,act=S.luces[k].pct;
+    const v=b.dataset.v!==undefined?+b.dataset.v:Math.max(0,Math.min(100,act+ +b.dataset.d));
+    extender();esperando[k]={v,t:Date.now()};enviarLuz(k,v,true);
+  });
+  camsConstruidas=true;
+}
+const extender=()=>{if(Date.now()<armadoHasta)armadoHasta=Date.now()+30000};
+function puedeAjustar(){
+  if(!S)return {ok:false,razon:"Sin datos del programa"};
+  if(!comOk())return {ok:false,razon:"Sin comunicación con el programa"};
+  if(!esOperador())return {ok:false,razon:"Modo solo lectura. Inicie sesión como operador para ajustar la luz."};
+  if(S.bloqueado)return {ok:false,razon:`Control automático activo (fase: ${S.fase}). El programa regula la luz.`};
+  if(Date.now()>=armadoHasta)return {ok:false,razon:"Ajuste bloqueado. Pulse Habilitar ajuste manual para modificar la potencia."};
+  return {ok:true,razon:""};
+}
+async function enviarLuz(grupo,pct,final){
+  try{
+    const r=await post(`/api/luz?grupo=${grupo}&pct=${pct}&final=${final?1:0}`);
+    if(r.codigo===401){delete esperando[grupo];arrastrando[grupo]=false;aviso("Su sesión de operador venció. Inicie sesión de nuevo.");traer()}
+    else if(r.codigo===409){delete esperando[grupo];arrastrando[grupo]=false;aviso("El programa controla la luz en esta fase")}
+    else if(!r.ok&&final)aviso("No se pudo cambiar la luz: revise la comunicación con la UNO Q");
+  }catch(e){if(final)aviso("No se pudo enviar el comando")}
+}
+$("#btn-armar").addEventListener("click",()=>{
+  armadoHasta=Date.now()<armadoHasta?0:Date.now()+30000;renderCamaras(true);
+});
+$("#rap-todas").addEventListener("click",async e=>{
+  const b=e.target.closest("button[data-todas]");if(!b)return;
+  if(!puedeAjustar().ok)return;extender();
+  const v=+b.dataset.todas;esperando.iphone15=esperando.iphone11={v,t:Date.now()};
+  try{const r=await post(`/api/luz?grupo=todas&pct=${v}&final=1`);if(!r.ok)aviso(r.codigo===409?"El programa controla la luz en esta fase":"No se pudo cambiar la luz")}catch(x){aviso("No se pudo enviar el comando")}
+});
+function renderCamaras(){
+  if(!camsConstruidas)construirCams();
+  const pa=puedeAjustar();
+  const rest=Math.ceil((armadoHasta-Date.now())/1000);
+  const armado=Date.now()<armadoHasta&&!S.bloqueado;
+  $("#btn-armar").textContent=armado?"Bloquear ahora":"Habilitar ajuste manual";
+  $("#btn-armar").disabled=S.bloqueado||!comOk()||!esOperador();
+  $("#guardia-t").textContent=!esOperador()?"Solo lectura":S.bloqueado?"Control automático":armado?`Ajuste manual habilitado · se bloquea en ${Math.max(0,rest)} s`:"Ajuste manual bloqueado";
+  $("#guardia-n").style.display=armado?"none":"";
+  $("#guardia-n").textContent=esOperador()?"El programa regula la luz solo durante la búsqueda y la medición. Fuera de esas fases puede ajustarla a mano.":"Está como visitante: puede ver todo, pero no cambiar la luz. Use Iniciar sesión (arriba) con la clave de operador.";
+  $$("#rap-todas button").forEach(b=>b.disabled=!pa.ok);
+  for(const k of ["iphone15","iphone11"]){
+    const c=S.camaras[k],l=S.luces[k];
+    $("#c-"+k+"-tag").textContent=c.tag;$("#c-"+k+"-nom").textContent=c.nombre;
+    chipEstado($("#c-"+k+"-e"),estadoCam(c),!c.conectada);
+    $("#cv-"+k).classList.toggle("off",!c.conectada);
+    $("#c-"+k+"-l").textContent=c.largo!=null?fmt(c.largo,2)+" cm":"—";
+    $("#c-"+k+"-a").textContent=c.ancho!=null?fmt(c.ancho,2)+" cm":"—";
+    $("#c-"+k+"-ms").textContent=c.ms!=null?Math.round(c.ms)+" ms":"—";
+    $("#c-"+k+"-d").textContent=!c.conectada?"—":c.detectando?"Sí":"No";
+    $("#f-"+k+"-tag").textContent=l.tag;$("#f-"+k+"-canal").textContent=`Canal ${l.canal} · ${l.camara}`;
+    const m=$("#f-"+k+"-modo");m.textContent=l.modo;m.dataset.m=l.modo;
+    const s=$("#f-"+k+"-s");
+    if(esperando[k]&&(l.pct===esperando[k].v||Date.now()-esperando[k].t>2500))delete esperando[k];
+    if(!arrastrando[k]&&!esperando[k]){s.value=l.pct;$("#f-"+k+"-v").innerHTML=`${l.pct}<small>%</small>`}
+    $("#f-"+k+"-sp").textContent=esperando[k]?`Comando ${esperando[k].v} % enviado…`:`Salida confirmada: ${l.pct} %`;
+    $("#f-"+k+"-b").style.width=l.pct+"%";
+    s.disabled=!pa.ok;
+    $$(`button[data-luz="${k}"]`).forEach(b=>b.disabled=!pa.ok);
+    $("#f-"+k+"-r").textContent=pa.ok?"":pa.razon;
+  }
+}
+setInterval(()=>{if(S&&pantalla==="camaras")renderCamaras()},1000);
+
+/* ======================= video ======================= */
+function gestionarVideo(){
+  $$("img[data-video]").forEach(img=>{
+    const visible=!document.hidden&&img.offsetParent!==null;
+    if(visible&&img.dataset.activo!=="1"){img.src="/video/"+img.dataset.video+"?t="+Date.now();img.dataset.activo="1"}
+    else if(!visible&&img.dataset.activo==="1"){img.removeAttribute("src");img.dataset.activo="0"}
+  });
+}
+function reiniciarVideo(){$$("img[data-video]").forEach(i=>{i.removeAttribute("src");i.dataset.activo="0"});gestionarVideo()}
+document.addEventListener("visibilitychange",gestionarVideo);
+setInterval(gestionarVideo,2000);
+
+/* ======================= 3. resultados ======================= */
+let firmaRes="";
+function renderResultados(forzar){
+  const h=S.historial,st=S.estadisticas;
+  const firma=JSON.stringify([h.length,h.length?h[h.length-1].t:0]);
+  if(!forzar&&firma===firmaRes)return;firmaRes=firma;
+  const u=h[h.length-1];
+  chipEstado($("#rs-cal"),u?"Calidad: "+u.calidad:"Sin datos",u&&u.calidad!=="Buena");
+  $("#rs-ultima").innerHTML=u?`
+    <div class="et">Densidad aparente · medición ${u.n} · ${esc(u.hora)}</div>
+    <div class="pv">${fmt(u.densidad,4)}<small>g/cm³</small></div>
+    <dl class="kv" style="margin-top:14px">
+      <dt>Masa (WT-101)</dt><dd>${fmt(u.masa,2)} g</dd>
+      <dt>Volumen</dt><dd>${fmt(u.volumen,2)} cm³</dd>
+      <dt>Arista compartida (promedio)</dt><dd>${fmt(u.arista_comp,3)} cm</dd>
+      <dt>Otra arista · ${esc(u.cam1.nombre)}</dt><dd>${fmt(u.arista_1,3)} cm</dd>
+      <dt>Otra arista · ${esc(u.cam2.nombre)}</dt><dd>${fmt(u.arista_2,3)} cm</dd>
+      <dt>Diferencia en la arista compartida</dt><dd>${fmt(u.dif,3)} cm${(S.sistema.limite_dif_cm!=null)?` <span class="nota">(límite ${fmt(S.sistema.limite_dif_cm,2)})</span>`:""}</dd>
+    </dl>
+    <p class="nota" style="margin-bottom:0">Aristas medidas: ${esc(u.cam1.nombre)} ${fmt(u.cam1.largo,2)} × ${fmt(u.cam1.ancho,2)} cm · ${esc(u.cam2.nombre)} ${fmt(u.cam2.largo,2)} × ${fmt(u.cam2.ancho,2)} cm.</p>`
+    :`<div class="vacio">Aún no hay mediciones. Coloque una probeta en la báscula.</div>`;
+  if(st){
+    const cv=st.media?st.desviacion/st.media*100:0;
+    $("#rs-stats").innerHTML=`<dl class="kv">
+      <dt>Mediciones (n)</dt><dd>${st.n}</dd>
+      <dt>Media</dt><dd>${fmt(st.media,4)} g/cm³</dd>
+      <dt>Desviación estándar (σ)</dt><dd>${fmt(st.desviacion,4)} g/cm³</dd>
+      <dt>Coeficiente de variación</dt><dd>${fmt(cv,2)} %</dd>
+      <dt>Mínimo</dt><dd>${fmt(st.minimo,4)} g/cm³</dd>
+      <dt>Máximo</dt><dd>${fmt(st.maximo,4)} g/cm³</dd>
+      <dt>Rango</dt><dd>${fmt(st.maximo-st.minimo,4)} g/cm³</dd></dl>
+      <p class="nota" style="margin-bottom:0">σ poblacional de las mediciones de esta sesión.${st.n<3?" Con menos de 3 mediciones los límites no son representativos.":""}</p>`;
+  }else $("#rs-stats").innerHTML=`<div class="vacio">Sin datos.</div>`;
+  $("#rs-tabla").innerHTML=h.length?`<table><thead><tr><th class="n">N°</th><th>Hora</th><th class="n">Masa (g)</th><th class="n">Volumen (cm³)</th><th class="n">Densidad (g/cm³)</th><th class="n">Δ arista (cm)</th><th>Calidad</th></tr></thead><tbody>${
+    h.slice().reverse().map(r=>`<tr class="${r.calidad!=="Buena"?"revisar":""}"><td class="n">${r.n}</td><td class="num">${esc(r.hora)}</td><td class="n">${fmt(r.masa,2)}</td><td class="n">${fmt(r.volumen,2)}</td><td class="n"><b>${fmt(r.densidad,4)}</b></td><td class="n">${fmt(r.dif,3)}</td><td>${esc(r.calidad)}</td></tr>`).join("")}</tbody></table>`
+    :`<div class="vacio">Sin mediciones registradas.</div>`;
+}
+
+/* ======================= 4. tendencias ======================= */
+function nice(min,max,n){
+  if(min===max){min-=1;max+=1}
+  const span=max-min,raw=span/n,mag=Math.pow(10,Math.floor(Math.log10(raw))),f=raw/mag;
+  const step=(f<1.5?1:f<3?2:f<7?5:10)*mag;
+  const a=Math.floor(min/step+1e-9)*step,b=Math.ceil(max/step-1e-9)*step,t=[];
+  for(let v=a;v<=b+step/2;v+=step)t.push(+v.toFixed(12));
+  return {min:a,max:b,ticks:t,dec:Math.max(0,-Math.floor(Math.log10(step)+1e-9))};
+}
+function grafica(cont,o){
+  const W=Math.max(300,cont.clientWidth||600),H=o.h||230,m={l:62,r:16,t:12,b:38};
+  const pts=o.puntos.filter(p=>p.y!=null);
+  if(!pts.length){cont.innerHTML=`<div class="vacio" style="padding:40px 10px">${esc(o.vacio||"Sin datos")}</div>`;return}
+  let ymin=Math.min(...pts.map(p=>p.y)),ymax=Math.max(...pts.map(p=>p.y));
+  (o.lineas||[]).forEach(l=>{ymin=Math.min(ymin,l.y);ymax=Math.max(ymax,l.y)});
+  if(o.banda){ymin=Math.min(ymin,o.banda[0]);ymax=Math.max(ymax,o.banda[1])}
+  if(o.ymin!=null)ymin=Math.min(ymin,o.ymin);
+  const pad=(ymax-ymin||Math.abs(ymax)*.02||1)*.12;
+  const Y=nice(o.ymin===0?0:ymin-pad,ymax+pad,5);
+  const dec=Math.max(o.ydec!=null?o.ydec:0,Y.dec);
+  const xs=o.puntos.map(p=>p.x),xmin=o.xmin!=null?o.xmin:Math.min(...xs),xmax=o.xmax!=null?o.xmax:Math.max(...xs);
+  const X=(v)=>m.l+(xmax===xmin?.5:(v-xmin)/(xmax-xmin))*(W-m.l-m.r);
+  const Yp=(v)=>m.t+(1-(v-Y.min)/(Y.max-Y.min))*(H-m.t-m.b);
+  let s=`<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(o.titulo||"Gráfica")}">`;
+  Y.ticks.forEach(t=>{s+=`<line class="rej" x1="${m.l}" x2="${W-m.r}" y1="${Yp(t)}" y2="${Yp(t)}"/><text x="${m.l-8}" y="${Yp(t)+4}" text-anchor="end">${t.toFixed(dec)}</text>`});
+  const xt=o.xticks||(()=>{const n=Math.min(8,Math.max(1,Math.round(xmax-xmin)));const r=[];for(let i=0;i<=n;i++)r.push(xmin+(xmax-xmin)*i/n);return r})();
+  xt.forEach(t=>{s+=`<line class="rej" x1="${X(t)}" x2="${X(t)}" y1="${m.t}" y2="${H-m.b}"/><text x="${X(t)}" y="${H-m.b+16}" text-anchor="middle">${o.xfmt?o.xfmt(t):Math.round(t)}</text>`});
+  s+=`<line class="eje" x1="${m.l}" x2="${m.l}" y1="${m.t}" y2="${H-m.b}"/><line class="eje" x1="${m.l}" x2="${W-m.r}" y1="${H-m.b}" y2="${H-m.b}"/>`;
+  s+=`<text x="${(m.l+W-m.r)/2}" y="${H-4}" text-anchor="middle">${esc(o.xlabel||"")}</text>`;
+  s+=`<text transform="translate(13 ${(m.t+H-m.b)/2}) rotate(-90)" text-anchor="middle">${esc(o.ylabel||"")}</text>`;
+  if(o.banda)s+=`<rect class="banda" x="${m.l}" y="${Yp(o.banda[1])}" width="${W-m.l-m.r}" height="${Math.max(0,Yp(o.banda[0])-Yp(o.banda[1]))}"/>`;
+  (o.lineas||[]).forEach(l=>{s+=`<line class="${l.clase}" x1="${m.l}" x2="${W-m.r}" y1="${Yp(l.y)}" y2="${Yp(l.y)}"/><text x="${W-m.r-4}" y="${Yp(l.y)-5}" text-anchor="end">${esc(l.txt)}</text>`});
+  let d="",pen=false;
+  o.puntos.forEach(p=>{if(p.y==null){pen=false;return}d+=(pen?"L":"M")+X(p.x).toFixed(1)+" "+Yp(p.y).toFixed(1)+" ";pen=true});
+  s+=`<path class="ser" d="${d}"/>`;
+  if(o.marcas){pts.forEach((p,i)=>{s+=`<circle class="pt ${i===pts.length-1?"ult":""} ${p.mal?"mal":""}" cx="${X(p.x)}" cy="${Yp(p.y)}" r="${i===pts.length-1?5:3.8}"/>`})}
+  s+=`<line class="cruz" id="cz" x1="0" x2="0" y1="${m.t}" y2="${H-m.b}" style="display:none"/>`;
+  s+=`<rect x="${m.l}" y="${m.t}" width="${W-m.l-m.r}" height="${H-m.t-m.b}" fill="transparent" id="zona"/></svg><div class="tip"></div>`;
+  cont.innerHTML=s;
+  const svg=$("svg",cont),tip=$(".tip",cont),cz=$("#cz",svg);
+  $("#zona",svg).addEventListener("pointermove",ev=>{
+    const r=svg.getBoundingClientRect(),px=(ev.clientX-r.left)*(W/r.width);
+    let best=null,bd=1e9;pts.forEach(p=>{const dd=Math.abs(X(p.x)-px);if(dd<bd){bd=dd;best=p}});
+    if(!best)return;cz.setAttribute("x1",X(best.x));cz.setAttribute("x2",X(best.x));cz.style.display="block";
+    tip.innerHTML=`${esc(o.tip?o.tip(best):best.y.toFixed(dec+1))}`;tip.style.display="block";
+    tip.style.left=Math.min(r.width-130,Math.max(0,X(best.x)*(r.width/W)+10))+"px";tip.style.top=(Yp(best.y)*(r.height/H)-34)+"px";
+  });
+  $("#zona",svg).addEventListener("pointerleave",()=>{tip.style.display="none";cz.style.display="none"});
+}
+let firmaTn="",anchoTn=0;
+function renderTendencias(forzar){
+  const h=S.historial,st=S.estadisticas,w=$("#g-den").clientWidth;
+  const firma=JSON.stringify([h.length,S.sistema.limite_dif_cm]);
+  if(forzar||firma!==firmaTn||w!==anchoTn){
+    firmaTn=firma;anchoTn=w;
+    $("#tn-d-n").textContent=st?`n = ${st.n} · media ${fmt(st.media,4)} · σ ${fmt(st.desviacion,4)}`:"";
+    const lim=[],banda=st&&st.n>=3?[st.media-2*st.desviacion,st.media+2*st.desviacion]:null;
+    if(st&&st.n>=2)lim.push({y:st.media,clase:"media",txt:"media "+fmt(st.media,4)});
+    grafica($("#g-den"),{titulo:"Densidad por medición",puntos:h.map(r=>({x:r.n,y:r.densidad,r})),marcas:true,banda,lineas:lim,
+      xlabel:"Número de medición",ylabel:"Densidad (g/cm³)",ydec:4,xmin:h.length?Math.min(1,h[0].n):1,xmax:h.length>1?h[h.length-1].n:2,
+      xticks:h.length>1?undefined:[1,2],tip:p=>`Medición ${p.r.n}: ${fmt(p.y,4)} g/cm³ · ${p.r.hora}`,vacio:"Aún no hay mediciones"});
+    const lm=S.sistema.limite_dif_cm;
+    grafica($("#g-dif"),{titulo:"Diferencia de arista compartida",puntos:h.map(r=>({x:r.n,y:r.dif,mal:r.calidad!=="Buena",r})),marcas:true,
+      lineas:lm!=null?[{y:lm,clase:"lim",txt:"límite "+fmt(lm,2)+" cm"}]:[],ymin:0,xlabel:"Número de medición",ylabel:"Diferencia (cm)",ydec:3,
+      xmin:1,xmax:h.length>1?h[h.length-1].n:2,xticks:h.length>1?undefined:[1,2],tip:p=>`Medición ${p.r.n}: Δ ${fmt(p.y,3)} cm`,vacio:"Aún no hay mediciones"});
+  }
+  const n=S.serie_masa.length;
+  grafica($("#g-masa"),{titulo:"Masa en vivo",puntos:S.serie_masa.map((v,i)=>({x:(i-(n-1))*0.4,y:v})),
+    xmin:-60,xmax:0,xticks:[-60,-50,-40,-30,-20,-10,0],xlabel:"Tiempo (s, 0 = ahora)",ylabel:"Masa (g)",ydec:1,
+    tip:p=>`${fmt(p.y,2)} g · ${Math.round(p.x)} s`,vacio:"Sin masa estable. Coloque una probeta."});
+}
+window.addEventListener("resize",()=>{if(pantalla==="tendencias"&&S)renderTendencias(true)});
+
+/* ======================= 5. alarmas ======================= */
+let firmaAl="",firmaEv="";
+$("#p-alarmas .seg[aria-label='Filtro']").addEventListener("click",e=>{const b=e.target.closest("button[data-f]");if(!b)return;filtroAl=b.dataset.f;$$("button[data-f]").forEach(x=>x.setAttribute("aria-pressed",x===b));firmaAl="";renderAlarmas(true)});
+$("#ev-filtro").addEventListener("click",e=>{const b=e.target.closest("button[data-c]");if(!b)return;filtroEv=b.dataset.c;firmaEv="";renderAlarmas(true)});
+function renderAlarmas(forzar){
+  const lista=S.alarmas.slice().sort(ordenAl).filter(a=>filtroAl==="todas"||a.estado!=="normal");
+  const firma=JSON.stringify([lista.map(a=>[a.id,a.estado,a.cuenta,a.t_reconocida,a.valor]),filtroAl,[...abiertas],esOperador()]);
+  if(forzar||firma!==firmaAl){
+    firmaAl=firma;
+    const act=activas();
+    $("#al-prio").innerHTML=[4,3,2,1,0].map(p=>`<span class="cp" style="${act.some(a=>a.prioridad===p)?"":"opacity:.55"}">${icono(p,"activa_reconocida")}${PRIO[p]} <b>${act.filter(a=>a.prioridad===p).length}</b></span>`).join("");
+    $("#btn-ack-todas").disabled=!esOperador()||!S.alarmas.some(a=>a.estado==="activa_sin_reconocer"||a.estado==="normal_sin_reconocer");
+    $("#btn-ack-todas").title=esOperador()?"":"Requiere sesión de operador";
+    $("#al-tabla").innerHTML=lista.length?`<table><thead><tr><th>Estado</th><th>Prioridad</th><th>Activada</th><th>Etiqueta</th><th>Descripción</th><th>Valor</th><th class="n">Veces</th><th></th></tr></thead><tbody>${
+      lista.map(a=>{
+        const ab=abiertas.has(a.id),pend=a.estado==="activa_sin_reconocer"||a.estado==="normal_sin_reconocer";
+        return `<tr class="fila-al" data-id="${a.id}" data-e="${a.estado}" data-p="${a.prioridad}" tabindex="0" aria-expanded="${ab}">
+          <td><span class="est ${a.estado==="activa_sin_reconocer"?"parp":""}">${icono(a.prioridad,a.estado)}${EST_AL[a.estado]}</span></td>
+          <td>${PRIO[a.prioridad]}</td><td class="num">${a.t_activa?esc(hhmmss(a.t_activa)):"—"}</td><td class="tag">${esc(a.tag)}</td>
+          <td style="white-space:normal;min-width:220px">${esc(a.texto)}</td><td>${esc(a.valor||"—")}</td><td class="n">${a.cuenta}</td>
+          <td>${pend?`<button class="btn" data-ack="${a.id}" type="button" style="min-height:28px;padding:2px 10px" ${esOperador()?"":'disabled title="Requiere sesión de operador"'}>Reconocer</button>`:""}</td></tr>`+
+        (ab?`<tr class="det-al"><td colspan="8"><dl>
+          <dt>Consecuencia</dt><dd>${esc(a.consecuencia)}</dd>
+          <dt>Acción correctiva</dt><dd>${esc(a.accion)}</dd>
+          <dt>Activada</dt><dd class="num">${esc(fechaHora(a.t_activa))}</dd>
+          <dt>Reconocida</dt><dd class="num">${esc(fechaHora(a.t_reconocida))}</dd>
+          <dt>Vuelta a normal</dt><dd class="num">${esc(fechaHora(a.t_normal))}</dd></dl></td></tr>`:"");
+      }).join("")}</tbody></table>`
+      :`<div class="vacio"><b>Sin alarmas activas ni pendientes.</b><br>Seleccione Inventario para ver todas las alarmas definidas.</div>`;
+  }
+  // bitácora
+  const cats=["Todos","Alarma","Operador","Proceso","Sistema"];
+  const ev=S.eventos.filter(e=>filtroEv==="Todos"||e.cat===filtroEv).slice().reverse().slice(0,60);
+  const fe=JSON.stringify([ev.map(e=>e.n),filtroEv]);
+  if(forzar||fe!==firmaEv){
+    firmaEv=fe;
+    $("#ev-filtro").innerHTML=cats.map(c=>`<button type="button" data-c="${c}" aria-pressed="${c===filtroEv}">${c}</button>`).join("");
+    $("#ev-tabla").innerHTML=ev.length?`<table><thead><tr><th>Marca de tiempo (ISO 8601)</th><th>Categoría</th><th>Usuario</th><th>Mensaje</th></tr></thead><tbody>${
+      ev.map(e=>`<tr><td class="num mono" title="${esc(e.t)}">${esc(fechaHora(e.t))}</td><td><span class="cat" data-c="${esc(e.cat)}">${esc(e.cat)}</span></td><td>${esc(e.usuario)}</td><td style="white-space:normal">${esc(e.msg)}</td></tr>`).join("")}</tbody></table>`
+      :`<div class="vacio">Sin eventos en esta categoría.</div>`;
+  }
+}
+$("#al-tabla").addEventListener("click",e=>{
+  const b=e.target.closest("button[data-ack]");
+  if(b){reconocer(b.dataset.ack);return}
+  const f=e.target.closest("tr.fila-al");if(!f)return;
+  abiertas.has(f.dataset.id)?abiertas.delete(f.dataset.id):abiertas.add(f.dataset.id);firmaAl="";renderAlarmas(true);
+});
+$("#al-tabla").addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.matches("tr.fila-al")){e.preventDefault();e.target.click()}});
+
+/* ======================= 6. sistema ======================= */
+let firmaSi="";
+function renderSistema(forzar){
+  const sy=S.sistema,C=S.camaras,b=S.balanza;
+  const firma=JSON.stringify([esOperador(),S.camaras,S.balanza.conectada,S.balanza.edad,comOk(),Math.round(latencia||0)/20|0,S.tiempo_activo>>2]);
+  if(!forzar&&firma===firmaSi)return;firmaSi=firma;
+  const fila=(n,tag,ok,det)=>`<tr><td class="tag">${esc(tag)}</td><td>${esc(n)}</td><td>${ok?"Conectado":`<b>Sin conexión</b>`}${ok?"":` <span class="q">ANORMAL</span>`}</td><td class="nota" style="white-space:normal">${esc(det)}</td></tr>`;
+  $("#si-com").innerHTML=`<table><thead><tr><th>Etiqueta</th><th>Enlace</th><th>Estado</th><th>Detalle</th></tr></thead><tbody>
+    ${fila("Báscula · UNO Q","WT-101",b.conectada,sy.estacion+(b.edad!=null?` · último dato hace ${b.edad} s`:""))}
+    ${fila("Cámara iPhone 15 Pro Max","QT-201",C.iphone15.conectada,estadoCam(C.iphone15)+(C.iphone15.ms!=null?` · ${Math.round(C.iphone15.ms)} ms`:""))}
+    ${fila("Cámara iPhone 11","QT-202",C.iphone11.conectada,estadoCam(C.iphone11)+(C.iphone11.ms!=null?` · ${Math.round(C.iphone11.ms)} ms`:""))}
+    ${fila("Tablero web ↔ programa","HMI",comOk(),latencia!=null?`Latencia de consulta ${Math.round(latencia)} ms · puerto ${sy.puerto_web}`:"")}
+  </tbody></table>`;
+  const si=v=>v===true?"Sí":v===false?"No":v==null?"—":v;
+  $("#si-conf").innerHTML=`<dl class="kv">
+    <dt>Dirección de la UNO Q</dt><dd>${esc(sy.estacion)}</dd>
+    <dt>Luces automáticas</dt><dd>${si(sy.luces_automaticas)}</dd>
+    <dt>Paso de la búsqueda de luz</dt><dd>${sy.paso_luz!=null?sy.paso_luz+" %":"—"}</dd>
+    <dt>Cuadros por evaluación</dt><dd>${si(sy.cuadros_evaluacion)}</dd>
+    <dt>Luz de configuración</dt><dd>${sy.luz_configuracion!=null?sy.luz_configuracion+" %":"—"}</dd>
+    <dt>Límite de diferencia de arista</dt><dd>${sy.limite_dif_cm!=null?sy.limite_dif_cm+" cm":"—"}</dd>
+    <dt>Archivo CSV</dt><dd style="word-break:break-all">${esc(sy.ruta_csv||"—")}</dd>
+    <dt>Tiempo activo</dt><dd>${dur(S.tiempo_activo)}</dd>
+    <dt>Rol de esta sesión</dt><dd>${esOperador()?"Operador":"Visitante (solo lectura)"}</dd>
+    <dt>Versión del tablero</dt><dd>${esc(S.version)}</dd></dl>`;
+  const ej=(p)=>`<li>${icono(p,"activa_reconocida")}<span><b>${PRIO[p]}</b></span></li>`;
+  $("#si-leyenda").innerHTML=`
+    <div><div class="et" style="margin-bottom:8px">Prioridad (forma + color + texto)</div><ul>${[4,3,2,1,0].map(ej).join("")}</ul></div>
+    <div><div class="et" style="margin-bottom:8px">Estado de la alarma</div><ul>
+      <li>${icono(3,"activa_sin_reconocer")}<span>Activa sin reconocer · relleno, fila resaltada, parpadea</span></li>
+      <li>${icono(3,"activa_reconocida")}<span>Activa reconocida · relleno fijo</span></li>
+      <li>${icono(3,"normal_sin_reconocer")}<span>Normal sin reconocer · forma hueca</span></li>
+      <li><span style="color:var(--texto3)">Normal · sin símbolo, texto atenuado</span></li></ul></div>
+    <div><div class="et" style="margin-bottom:8px">Modo y calidad</div><ul>
+      <li><span class="modo" data-m="AUTO">AUTO</span><span>El programa regula la luz</span></li>
+      <li><span class="modo" data-m="MAN">MAN</span><span>Ajuste del operador (protegido)</span></li>
+      <li><span class="q" style="margin:0">OBSOLETO</span><span>Dato sin actualizar</span></li>
+      <li><span class="q" style="margin:0">SIN COM.</span><span>Instrumento sin comunicación</span></li></ul></div>
+    <div><div class="et" style="margin-bottom:8px">Uso del color</div><p class="nota" style="margin:0">La pantalla es gris neutra. El color aparece solo ante algo anormal: alarma, dato dudoso o enlace perdido. Un valor en gris es normal.</p>
+      <p class="nota" style="margin:8px 0 0">Atajos: teclas 1 a 6 cambian de pantalla; Tab navega; Enter abre el detalle de una alarma.</p></div>`;
+}
+
+/* ======================= sesión de operador ======================= */
+const dlg=$("#dlg-login"),inpClave=$("#inp-clave"),dlgErr=$("#dlg-err");
+$("#btn-sesion").addEventListener("click",async()=>{
+  if(esOperador()){await post("/api/logout");await traer();renderTodo();aviso("Sesión cerrada. Ahora está como visitante.");return}
+  inpClave.value="";dlgErr.style.display="none";
+  if(dlg.showModal)dlg.showModal();else dlg.setAttribute("open","");
+  inpClave.focus();
+});
+$("#dlg-cancelar").addEventListener("click",()=>dlg.close());
+$("#frm-login").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const b=$("#dlg-entrar");b.disabled=true;
+  try{
+    const r=await post("/api/login",{clave:inpClave.value});
+    if(r.ok){dlg.close();inpClave.value="";await traer();renderTodo();aviso("Sesión de operador iniciada")}
+    else{dlgErr.textContent=r.codigo===429?`Demasiados intentos. Espere ${r.datos.espera||30} s.`:"Clave incorrecta.";dlgErr.style.display="block";inpClave.select()}
+  }catch(x){dlgErr.textContent="No se pudo contactar con el programa.";dlgErr.style.display="block"}
+  b.disabled=false;
+});
+
+/* ======================= arranque ======================= */
+(function(){
+  const t=leer("tema");if(t==="oscuro"||t==="claro")aplicarTema(t);
+  if(leer("sonido")==="1"){sonido=true;$("#btn-sonido").setAttribute("aria-pressed","true")}
+  const dir=location.hash.slice(1);if(["camaras","resultados","tendencias","alarmas","sistema"].includes(dir))destinoInicial=dir;
+  gestionarVideo();sondear();
+})();
+$("#nav").addEventListener("click",e=>{const b=e.target.closest("button[data-p]");if(b&&esOperador())history.replaceState(null,"","#"+b.dataset.p)});
+</script>
+</body>
+</html>
