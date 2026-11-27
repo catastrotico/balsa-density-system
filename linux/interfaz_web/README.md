@@ -2,4 +2,4 @@ estacion_web.py y web/index.html: tablero web de supervisión. Ejecuta el mismo 
 
 Sigue principios de ISA-101 (pantallas de operación) e ISA-18.2 (alarmas); no es una certificación. Hay dos roles: el visitante solo ve la pantalla Resumen y el operador ve todas las pantallas, cambia la luz y reconoce alarmas. La clave del operador se crea al arrancar y se guarda en clave_operador.txt, que no se sube al repositorio.
 
-Se probó con una estación simulada; falta una validación larga con el montaje real.
+El flujo de medición se validó con 2 probetas en el montaje real.

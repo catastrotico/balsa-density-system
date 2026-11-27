@@ -1,1 +1,3 @@
-medir_probeta.py: prueba de medición con el video de DroidCam, usando resta de fondo u Otsu, que da largo, ancho y área en centímetros. medir_con_modelo.py: medición automática de la cara frontal con el modelo. Detecta la probeta quieta, mide y guarda cada medición en un archivo CSV.
+medir_probeta.py: prueba previa del corte 2, con el video de DroidCam, que da largo, ancho y área en centímetros. Ya no forma parte del flujo final.
+
+medir_con_modelo.py: medición del flujo final. Segmenta la cara de la probeta con el modelo U-Net, detecta la probeta quieta, mide y guarda cada medición en un archivo CSV.
